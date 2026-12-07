@@ -3,8 +3,8 @@
     "locations confirmées (10 unités, 50 clients)": 10,
     "table large : colonnes d'attributs": 18,
     "table large : cases vides (%)": 82.1,
-    "recherche à 3 critères, table large (ms)": 7.904,
-    "recherche à 3 critères, EAV (ms)": 10.377,
+    "recherche à 3 critères, table large (ms)": 5.965,
+    "recherche à 3 critères, EAV (ms)": 8.25,
     "jointures en EAV pour 3 critères": 3
   }
 }
