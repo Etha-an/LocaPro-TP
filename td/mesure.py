@@ -2,6 +2,7 @@
 import statistics
 import multiprocessing
 import time
+import platform
 
 
 class Mesure(dict):
@@ -50,13 +51,20 @@ def charge(operation, concurrences=(1, 4, 16), duree_s=3.0, preparer=None):
     est bien celle de la base. `preparer()`, s'il est donné, est appelé une fois dans chaque processus et son
     résultat passé à `operation` (par exemple une connexion propre au client). Rend une ligne par niveau.
     """
-    mp = multiprocessing.get_context("fork")     # les fonctions du notebook sont héritées, sans être copiées
+    if platform.system() == "Windows":
+        # Windows n'a pas fork, et spawn ne sait pas transmettre les lambda du notebook :
+        # les clients sont des fils d'exécution (les pilotes libèrent le GIL pendant l'attente réseau).
+        import queue, threading
+        nouvelle_file, Client = queue.Queue, threading.Thread
+    else:
+        mp = multiprocessing.get_context("fork")
+        nouvelle_file, Client = mp.Queue, mp.Process
     lignes = []
     for c in concurrences:
-        file = mp.Queue()
-        debut = time.perf_counter() + 1.0 + 0.05 * c   # le temps que tous les processus démarrent
+        file = nouvelle_file()
+        debut = time.perf_counter() + 1.0 + 0.05 * c   # le temps que tous les clients démarrent
         fin = debut + duree_s
-        procs = [mp.Process(target=_client, args=(operation, preparer, debut, fin, file)) for _ in range(c)]
+        procs = [Client(target=_client, args=(operation, preparer, debut, fin, file)) for _ in range(c)]
         for p in procs:
             p.start()
         temps = [t for _ in procs for t in file.get()]
