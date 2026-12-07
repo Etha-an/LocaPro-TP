@@ -11,7 +11,7 @@ Pour chaque étape : la mesure obtenue (reprise de `results/mesures.json`), la l
 | 1 | PostgreSQL | 10 locations confirmées pour 10 unités et 50 clients simultanés. Table large : 18 colonnes d'attributs, 82,1 % de cases vides. Recherche à 3 critères : 7,9 ms (table large) contre 10,4 ms (EAV) | Pas la vitesse mais le modèle : en table large, chaque nouvelle famille d'équipements impose un 'ALTER TABLE' et laisse 82 % de cases vides. En EAV, chaque critère de plus coûte une jointure de plus, et les valeurs sont toutes du texte, donc sans typage ni contrainte | MongoDB range chaque équipement comme un document dont les attributs varient librement. Pas de cases vides et pas de jointure pour filtrer sur plusieurs attributs. |
 | 2 | MongoDB | Location naïve : 19 locations confirmées pour 10 unités, contre 10 avec la location atomique. Lecture d'une fiche : p95 de 4,4 ms avec 1 client, 23,0 ms avec 16 clients, pour 1 502 lectures par seconde | Pas le modèle mais la latence sous forte charge : le p95 est multiplié par 5 de 1 à 16 clients, car les requêtes font la queue sur le même serveur. Chaque lecture refait tout le travail (index, lecture du document, envoi) alors que la fiche n'a pas changé. Et les paniers, données éphémères relues plusieurs fois, n'ont pas besoin d'être stockés durablement sur disque | Redis garde en mémoire les fiches les plus lues : une lecture devient un simple accès par clé sans requête. Il gère aussi l'expiration automatique, adaptée aux paniers.|
 | 3 | Redis | Fiche avec 16 clients : p95 de 24,6 ms depuis MongoDB contre 13,2 ms depuis le cache, et 1 320 contre 1 902 lectures par seconde. Avec un cache de 10 s, un tarif périmé reste affiché 10,1 s. Un événement de navigation occupe 38 octets, soit 413 Go pour un an d'historique | Le cache est rapide car il lit en mémoire un document déjà prêt, par simple accès à une clé, sans index ni lecture disque. En échange, il peut servir une valeur périmée pendant toute sa durée de vie. Surtout, tout doit tenir en mémoire sur une seule machine : 413 Go d'historique ne tiennent pas, et si la machine tombe, les données sont perdues ou indisponibles | Cassandra répartit les données sur plusieurs nœuds et les écrit sur disque : le volume grandit en ajoutant des machines. Chaque donnée est copiée sur plusieurs nœuds, donc la panne d'un nœud ne fait rien perdre.|
-| 4 | Cassandra | | | |
+| 4 | Cassandra | Écriture : 1 817 événements par seconde. 20 dernières pages d'un client : 15,3 ms, en lisant une seule partition. Question hors clé avec 'ALLOW FILTERING' : 110,5 ms, soit 7 fois plus. Avec un nœud en panne, ONE et QUORUM répondent (15,5 et 15,6 ms), ALL échoue (NoHostAvailable) | Pas le volume ni la panne mais les relations : une table sert une seule requête, et Cassandra n'a pas de jointure. "Qui a regardé l'équipement 7 ?" est refusée, ou lit toute la table avec 'ALLOW FILTERING'. Pour les clients qui ont loué cet équipement ont aussi loué, il faudrait enchaîner plusieurs requêtes et croiser les résultats dans l'application, ou dupliquer les données dans une table par question | Neo4j range les clients et les équipements comme des nœuds reliés par des relations  "a loué". Suivre un lien coûte le même prix quelle que soit la taille de la base : "ont aussi loué" devient un simple parcours de deux sauts.|
 | 5 | Neo4j | | | |
 | 6 | pgvector | | | |
 | 7 | Assemblage | | | |
@@ -21,7 +21,13 @@ Pour chaque étape : la mesure obtenue (reprise de `results/mesures.json`), la l
 ## Questions de l'étape 4
 
 - Avec N = 3, quels couples (R, W) garantissent de relire la dernière écriture ?
+
+  Il faut R + W > N, soit R + W > 3 : alors les copies lues et les copies écrites ont forcément au moins un nœud en commun, qui détient la dernière écriture. Les couples possibles sont (1, 3), (2, 2), (3, 1), (2, 3), (3, 2) et (3, 3). Le plus courant est (2, 2), c'est-à-dire QUORUM en lecture et en écriture. Avec (1, 1) ou (1, 2), on peut lire une copie pas encore à jour.
+
 - Pourquoi `QUORUM` survit-il à la panne d'un nœud, et pas `ALL` ?
+
+  QUORUM attend la réponse de 2 copies sur 3 : avec un nœud en panne, il en reste 2, donc la lecture réussit (15,6 ms mesurés). ALL attend les 3 copies : une seule manque, et la lecture échoue (NoHostAvailable). QUORUM garde donc à la fois la disponibilité face à une panne et, avec des écritures en QUORUM, la relecture de la dernière écriture.
+
 
 ## Questions de l'étape 7
 
