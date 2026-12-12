@@ -54,5 +54,16 @@
     "MRR · fusion · mots-clés": 1.0,
     "MRR · fusion · intention": 0.88,
     "MRR · fusion · référence": 0.81
+  },
+  "etape 7": {
+    "location directe sur quatre bases, 2 articles (ms)": 128.54,
+    "location directe, panne du graphe : locations vues en erreur (sur 20)": 7,
+    "location directe, panne du graphe : incohérences restantes": 7,
+    "location fiable, panne du graphe : locations vues en erreur (sur 20)": 0,
+    "location fiable : événements en attente à la fin de la panne": 7,
+    "location fiable : incohérences avant rattrapage": 36,
+    "location fiable : incohérences après rattrapage": 0,
+    "rattrapage des événements en attente (ms)": 430.9,
+    "location fiable sur quatre bases, 2 articles (ms)": 104.136
   }
 }
